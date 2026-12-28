@@ -1,7 +1,7 @@
 # Ví Sinh Viên — Phiên bản Đa Tệp (Multi-file Architecture)
 
 Ứng dụng web quản lý tài chính cá nhân cho sinh viên Việt Nam (Local-first, Zero-Data, Neumorphism Soft UI Light/Dark Mode, 6 chiếc lọ — 6 JARS).
-
+ 
 ## Cấu trúc thư mục
 
 ```text
