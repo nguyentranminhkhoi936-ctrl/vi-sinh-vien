@@ -1,0 +1,22 @@
+{
+  "name": "Ví Sinh Viên",
+  "short_name": "Ví SV",
+  "description": "Ghi 5 giây. Hết lo cuối tháng.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#E2E4E1",
+  "theme_color": "#E85535",
+  "icons": [
+    {
+      "src": "assets/brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

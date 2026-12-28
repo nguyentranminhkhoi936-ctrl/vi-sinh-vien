@@ -1,0 +1,361 @@
+/* =========================================================================
+   NEUMORPHISM (SOFT UI) DESIGN SYSTEM — LIGHT & DARK MODE + CORAL ACCENT
+   ========================================================================= */
+
+/* LIGHT MODE — Soft Neutral Stone-Grey Neumorphism */
+:root, [data-theme="light"] {
+  --bg-canvas: #E2E4E1;
+  --bg-surface: #E2E4E1;
+  --bg-recessed: #D6D9D5;
+  --bg-subtle: #D6D9D5;
+  --track-empty: #CFD4D0;
+  --text-primary: #181A1F;
+  --text-secondary: #757B78;
+  --text-muted: #989E9A;
+  --border-hairline: rgba(163, 169, 164, 0.32);
+
+  --accent: #E85535;
+  --accent-start: #DF502E;
+  --accent-end: #FC5140;
+  --accent-soft: #F0785F;
+  --accent-glow: rgba(232, 85, 53, 0.35);
+
+  --bar-neutral: #B7BDB8;
+
+  /* Dual Neumorphic Shadows (Light) */
+  --shadow-out: 8px 8px 18px rgba(163, 169, 164, 0.55), -8px -8px 18px rgba(255, 255, 255, 0.85);
+  --shadow-out-sm: 4px 4px 10px rgba(163, 169, 164, 0.48), -4px -4px 10px rgba(255, 255, 255, 0.82);
+  --shadow-in: inset 4px 4px 9px rgba(163, 169, 164, 0.55), inset -4px -4px 9px rgba(255, 255, 255, 0.85);
+  --shadow-in-track: inset 3px 3px 7px rgba(145, 151, 146, 0.6), inset -3px -3px 7px rgba(255, 255, 255, 0.78);
+  --shadow-accent: 0 6px 14px rgba(232, 85, 53, 0.38), inset 1px 1px 2px rgba(255, 255, 255, 0.35);
+
+  --grad-accent: linear-gradient(135deg, var(--accent-start) 0%, var(--accent-end) 100%);
+  --neu-rim: rgba(255, 255, 255, 0.42);
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* DARK MODE — Deep Matte Slate-Charcoal Neumorphism */
+[data-theme="dark"], .dark {
+  --bg-canvas: #22222C;
+  --bg-surface: #22222C;
+  --bg-recessed: #1B1B24;
+  --bg-subtle: #1B1B24;
+  --track-empty: #17171F;
+  --text-primary: #F2F4F7;
+  --text-secondary: #8F94A0;
+  --text-muted: #666B77;
+  --border-hairline: rgba(255, 255, 255, 0.06);
+
+  --accent: #EE5B42;
+  --accent-start: #EE5B42;
+  --accent-end: #F55641;
+  --accent-soft: #F26B52;
+  --accent-glow: rgba(238, 91, 66, 0.4);
+
+  --bar-neutral: #3A3D4B;
+
+  /* Dual Neumorphic Shadows (Dark) */
+  --shadow-out: 8px 8px 18px rgba(10, 10, 15, 0.68), -6px -6px 16px rgba(54, 55, 72, 0.38);
+  --shadow-out-sm: 4px 4px 10px rgba(10, 10, 15, 0.62), -3px -3px 9px rgba(54, 55, 72, 0.35);
+  --shadow-in: inset 4px 4px 9px rgba(10, 10, 15, 0.72), inset -3px -3px 8px rgba(54, 55, 72, 0.32);
+  --shadow-in-track: inset 3px 3px 7px rgba(8, 8, 12, 0.8), inset -2px -2px 6px rgba(58, 60, 78, 0.25);
+  --shadow-accent: 0 6px 16px rgba(238, 91, 66, 0.42), inset 1px 1px 2px rgba(255, 255, 255, 0.22);
+
+  --grad-accent: linear-gradient(135deg, var(--accent-start) 0%, var(--accent-end) 100%);
+  --neu-rim: rgba(255, 255, 255, 0.04);
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  transition: background-color 0.4s ease, color 0.4s ease, box-shadow 0.4s ease;
+}
+
+h1, h2, h3 {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Accessible Coral Focus Ring */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Extruded Neumorphic Cards */
+.surface-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--neu-rim);
+  border-radius: 22px;
+  box-shadow: var(--shadow-out);
+  transition: background-color 0.4s ease, color 0.4s ease, box-shadow 0.35s ease, transform 0.25s var(--ease-soft);
+}
+.surface-card:hover {
+  transform: translateY(-1px);
+}
+#modal-box.surface-card:hover {
+  transform: none;
+}
+
+/* Recessed / Tactile Subtle Surfaces */
+.surface-subtle {
+  background-color: var(--bg-recessed);
+  border: 1px solid transparent;
+  box-shadow: var(--shadow-in);
+  transition: background-color 0.4s ease, color 0.4s ease, box-shadow 0.25s ease, transform 0.15s ease;
+}
+
+/* Extruded Neumorphic Secondary Buttons */
+button.surface-subtle,
+label.surface-subtle {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--neu-rim);
+  box-shadow: var(--shadow-out-sm);
+  color: var(--text-primary);
+}
+button.surface-subtle:hover,
+label.surface-subtle:hover {
+  color: var(--accent);
+}
+button.surface-subtle:active:not(:disabled),
+label.surface-subtle:active {
+  box-shadow: var(--shadow-in);
+  transform: scale(0.98);
+}
+
+/* Matte Neumorphic Sidebar (Overrides previous plum-indigo skin cleanly) */
+.sidebar-plum {
+  background: var(--bg-surface) !important;
+  background-image: none !important;
+  border-right: 1px solid var(--neu-rim) !important;
+  box-shadow: var(--shadow-out);
+  color: var(--text-primary);
+  transition: background-color 0.4s ease, color 0.4s ease, box-shadow 0.4s ease;
+}
+.sidebar-plum .sidebar-divider {
+  border-color: var(--border-hairline) !important;
+}
+.sidebar-plum .sidebar-subtext {
+  color: var(--text-secondary) !important;
+}
+.sidebar-plum .nav-item {
+  color: var(--text-secondary) !important;
+  border-radius: 9999px;
+  transition: background-color 0.3s ease, color 0.25s ease, box-shadow 0.25s ease, transform 0.18s ease;
+}
+.sidebar-plum .nav-item:hover:not(.active) {
+  background-color: var(--bg-surface) !important;
+  color: var(--text-primary) !important;
+  box-shadow: var(--shadow-out-sm);
+}
+.sidebar-plum .nav-item:active:not(.active) {
+  box-shadow: var(--shadow-in);
+}
+.sidebar-plum .nav-item.active {
+  background: var(--grad-accent) !important;
+  color: #ffffff !important;
+  font-weight: 600;
+  box-shadow: var(--shadow-accent) !important;
+}
+.sidebar-plum .sidebar-footer-btn {
+  background: var(--bg-surface) !important;
+  border: 1px solid var(--neu-rim) !important;
+  color: var(--text-secondary) !important;
+  box-shadow: var(--shadow-out-sm);
+  border-radius: 9999px;
+}
+.sidebar-plum .sidebar-footer-btn:hover {
+  color: var(--accent) !important;
+}
+.sidebar-plum .sidebar-footer-btn:active {
+  box-shadow: var(--shadow-in);
+}
+
+/* Soft UI Badge Overrides inside Sidebar */
+.sidebar-plum .bg-pink-500\/20 {
+  background: var(--bg-recessed) !important;
+  color: var(--accent) !important;
+  border-color: transparent !important;
+  box-shadow: var(--shadow-in);
+}
+
+/* Mobile Header & Bottom Navigation — Matte Neumorphic */
+.mobile-frosted {
+  background-color: var(--bg-surface) !important;
+  border-color: var(--border-hairline) !important;
+  box-shadow: var(--shadow-out-sm);
+  transition: background-color 0.4s ease, color 0.4s ease, box-shadow 0.4s ease;
+}
+#mobile-nav .nav-item {
+  border-radius: 9999px;
+  color: var(--text-secondary);
+  transition: background-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+}
+#mobile-nav .nav-item.active {
+  background: var(--grad-accent);
+  color: #ffffff !important;
+  font-weight: 600;
+  box-shadow: var(--shadow-accent);
+}
+
+/* Coral-Orange Primary CTAs */
+.bg-indigo-600 {
+  background-image: var(--grad-accent) !important;
+  background-color: var(--accent) !important;
+  color: #ffffff !important;
+  box-shadow: var(--shadow-accent) !important;
+  border: none !important;
+  transition: transform 0.16s var(--ease-soft), box-shadow 0.25s ease, filter 0.2s ease;
+}
+.bg-indigo-600:hover {
+  filter: brightness(1.05);
+  box-shadow: 0 8px 20px var(--accent-glow), inset 1px 1px 2px rgba(255, 255, 255, 0.35) !important;
+}
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Accent Text & Fill Harmonization (Coral Orange) */
+.text-indigo-600,
+.text-indigo-500,
+.dark .dark\:text-indigo-400,
+.text-violet-600,
+.dark .dark\:text-violet-300 {
+  color: var(--accent) !important;
+}
+.bg-indigo-500 {
+  background: var(--grad-accent) !important;
+}
+.bg-violet-500\/10 {
+  background-color: var(--bg-recessed) !important;
+  box-shadow: var(--shadow-in);
+}
+.ring-violet-500 {
+  --tw-ring-color: var(--accent) !important;
+}
+
+/* Recessed Progress Bar Tracks (Empty Grooves when 0%) */
+.h-2.w-full.rounded-full,
+.h-2\.5.w-full.rounded-full,
+.h-1\.5.w-full.rounded-full,
+.h-3.w-full.rounded-full {
+  background-color: var(--track-empty) !important;
+  box-shadow: var(--shadow-in-track) !important;
+  border: none !important;
+}
+.progress-fill {
+  position: relative;
+  overflow: hidden;
+  transition: width 0.6s var(--ease-soft);
+  box-shadow: 0 0 10px var(--accent-glow);
+}
+
+/* Recessed Form Controls (Inputs, Selects, Textareas) */
+input[type="text"],
+input[type="number"],
+input[type="date"],
+input[type="time"],
+select,
+textarea {
+  background-color: var(--bg-recessed) !important;
+  border: 1px solid transparent !important;
+  box-shadow: var(--shadow-in) !important;
+  color: var(--text-primary);
+  transition: background-color 0.4s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+input[type="text"]:focus,
+input[type="number"]:focus,
+input[type="date"]:focus,
+input[type="time"]:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--accent) !important;
+  box-shadow: var(--shadow-in), 0 0 0 3px var(--accent-glow) !important;
+}
+
+/* Hero Card Clean Matte Neumorphism */
+.hero-glow-card {
+  background: var(--bg-surface) !important;
+}
+
+/* Transaction Rows — Tactile Soft Hover */
+.tx-row {
+  border-radius: 16px;
+  border: 1px solid transparent;
+  transition: transform 0.18s var(--ease-soft), box-shadow 0.22s ease, background-color 0.22s ease;
+}
+.tx-row:hover {
+  transform: translateY(-1px);
+  background-color: var(--bg-surface) !important;
+  box-shadow: var(--shadow-out-sm);
+}
+.tx-row .w-9.h-9 {
+  border-radius: 9999px !important;
+  box-shadow: var(--shadow-out-sm);
+}
+
+/* Modal Backdrop */
+.modal-backdrop {
+  background: rgba(24, 26, 31, 0.48);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.dark .modal-backdrop {
+  background: rgba(10, 10, 15, 0.68);
+}
+
+/* Subtle Staggered Entrance */
+@keyframes viewStaggerIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-in {
+  animation: viewStaggerIn 0.24s var(--ease-soft) both;
+}
+#view-root > * {
+  animation: viewStaggerIn 0.24s var(--ease-soft) both;
+}
+#view-root > *:nth-child(2) { animation-delay: 35ms; }
+#view-root > *:nth-child(3) { animation-delay: 70ms; }
+
+/* Non-blocking Milestone Sparkle Burst (Coral & Warm Palette) */
+.sparkle-particle {
+  position: fixed;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 70;
+  will-change: transform, opacity;
+  animation: sparkleBurst 0.6s var(--ease-soft) forwards;
+}
+@keyframes sparkleBurst {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.2); }
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--bar-neutral); border-radius: 999px; }
+
+/* Reduced Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .surface-card:hover, .tx-row:hover {
+    transform: none !important;
+  }
+}
