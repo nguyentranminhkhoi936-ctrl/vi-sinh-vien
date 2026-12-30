@@ -36,7 +36,7 @@ function render() {
 
 // Bind Navigation & Global Buttons
 document.querySelectorAll('.nav-item').forEach(btn => {
-  btn.addEventListener('click', () => navigate(btn.dataset.view));
+  btn.addEventListener('click', () => { if (typeof SoundEngine !== 'undefined') SoundEngine.playClick(); navigate(btn.dataset.view); });
 });
 
 document.getElementById('btn-sidebar-add').addEventListener('click', () => openTransactionModal());
@@ -46,14 +46,21 @@ function toggleTheme() {
   state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
   saveState();
   applyTheme();
+  if (typeof SoundEngine !== 'undefined') SoundEngine.playClick();
   if (currentView === 'reports') render();
 }
 document.getElementById('btn-toggle-theme-desk').addEventListener('click', toggleTheme);
 document.getElementById('btn-toggle-theme-mob').addEventListener('click', toggleTheme);
 
+const btnPalDesk = document.getElementById('btn-palette-desk');
+const btnPalMob = document.getElementById('btn-palette-mob');
+if (btnPalDesk) btnPalDesk.addEventListener('click', () => { if (typeof SoundEngine !== 'undefined') SoundEngine.playClick(); openThemePaletteModal(); });
+if (btnPalMob) btnPalMob.addEventListener('click', () => { if (typeof SoundEngine !== 'undefined') SoundEngine.playClick(); openThemePaletteModal(); });
+
 function togglePrivacy() {
   state.settings.hide_balance = !state.settings.hide_balance;
   saveState();
+  if (typeof SoundEngine !== 'undefined') SoundEngine.playClick();
   applyPrivacyIcons();
   render();
 }
@@ -73,3 +80,4 @@ document.addEventListener('keydown', (e) => {
 // Init
 applyTheme();
 render();
+if (typeof ReminderService !== 'undefined') ReminderService.init();

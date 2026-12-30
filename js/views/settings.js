@@ -71,6 +71,65 @@ function renderSettings(root) {
         </div>
       </div>
 
+      <!-- Daily 20:00 Notification Reminder & Sound Settings (Req 5 & Req 8) -->
+      <div class="surface-card p-5 lg:col-span-2">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-sm font-bold flex items-center gap-2">
+              <i data-lucide="bell-ring" class="w-4 h-4 text-[var(--accent)]"></i>
+              <span>Nhắc ghi chi tiêu mỗi tối (20:00) & Âm thanh tương tác</span>
+            </h2>
+            <p class="text-xs text-[var(--text-muted)] mt-0.5">Tự động gửi thông báo ra màn hình điện thoại nếu hôm đó bạn chưa ghi khoản thu/chi nào.</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold surface-subtle self-start sm:self-auto">
+            Quyền thông báo: ${(() => {
+              const perm = typeof ReminderService !== 'undefined' ? ReminderService.getPermissionStatus() : 'default';
+              return perm === 'granted' ? 'Đã bật ✓' : (perm === 'denied' ? 'Đang bị chặn' : 'Chưa cấp quyền');
+            })()}
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="space-y-3">
+            <label class="flex items-center justify-between gap-3 p-3 rounded-xl surface-subtle cursor-pointer">
+              <div>
+                <div class="text-xs font-semibold">Bật nhắc ghi chi tiêu hàng ngày</div>
+                <div class="text-[11px] text-[var(--text-muted)]">Chỉ nhắc khi trong ngày chưa có giao dịch nào</div>
+              </div>
+              <input id="s-rem-enabled" type="checkbox" class="w-4 h-4 accent-pink-500 cursor-pointer" ${s.daily_reminder_enabled ? 'checked' : ''} />
+            </label>
+            <div class="flex items-center justify-between gap-3 p-3 rounded-xl surface-subtle">
+              <div class="text-xs font-semibold">Giờ nhắc hàng ngày</div>
+              <input id="s-rem-time" type="time" value="${escapeHtml(s.daily_reminder_time || '20:00')}" class="px-3 py-1.5 rounded-xl text-xs font-bold tnum outline-none" />
+            </div>
+            <label class="flex items-center justify-between gap-3 p-3 rounded-xl surface-subtle cursor-pointer">
+              <div>
+                <div class="text-xs font-semibold">Âm thanh tương tác sinh động</div>
+                <div class="text-[11px] text-[var(--text-muted)]">Phát tiếng ting ting khi ghi thu/chi & nuôi thú cưng</div>
+              </div>
+              <input id="s-sound-enabled" type="checkbox" class="w-4 h-4 accent-pink-500 cursor-pointer" ${s.sound_enabled !== false ? 'checked' : ''} />
+            </label>
+          </div>
+
+          <div class="flex flex-col justify-between gap-2.5 p-3.5 rounded-2xl surface-subtle">
+            <div class="text-xs text-[var(--text-secondary)] leading-relaxed">
+              <strong>Lưu ý trên điện thoại (Android / iOS):</strong> Bấm nút bên dưới để cấp quyền thông báo cho PWA. Để đảm bảo chuông nhắc <strong>không bao giờ bỏ sót</strong> kể cả khi đóng hẳn trình duyệt, bạn có thể tải thêm lịch nhắc 20:00 hằng ngày (<code>.ics</code>) về Lịch điện thoại.
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button type="button" id="btn-req-notif" class="px-3.5 py-2 rounded-full text-xs font-semibold bg-indigo-600 text-white flex items-center gap-1.5">
+                <i data-lucide="bell" class="w-3.5 h-3.5"></i><span>Bật quyền thông báo</span>
+              </button>
+              <button type="button" id="btn-test-notif" class="px-3.5 py-2 rounded-full text-xs font-semibold surface-subtle flex items-center gap-1.5">
+                <i data-lucide="send" class="w-3.5 h-3.5"></i><span>Gửi thử ngay</span>
+              </button>
+              <button type="button" id="btn-dl-ics" class="px-3.5 py-2 rounded-full text-xs font-semibold surface-subtle flex items-center gap-1.5">
+                <i data-lucide="calendar-plus" class="w-3.5 h-3.5"></i><span>Tải lịch 20:00 (.ics)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Custom Categories -->
       <div class="surface-card p-5 lg:col-span-2">
         <div class="flex items-center justify-between mb-4">
@@ -218,6 +277,54 @@ function renderSettings(root) {
         render();
       };
     });
+  };
+
+  const remCb = root.querySelector('#s-rem-enabled');
+  if (remCb) remCb.onchange = async () => {
+    state.settings.daily_reminder_enabled = remCb.checked;
+    saveState();
+    if (remCb.checked && typeof ReminderService !== 'undefined' && ReminderService.getPermissionStatus() === 'default') {
+      await ReminderService.requestPermission();
+      render();
+    } else {
+      showToast(remCb.checked ? 'Đã bật nhắc ghi chi tiêu lúc ' + (state.settings.daily_reminder_time || '20:00') : 'Đã tắt nhắc ghi chi tiêu.', 'info');
+    }
+  };
+  const remTime = root.querySelector('#s-rem-time');
+  if (remTime) remTime.onchange = () => {
+    state.settings.daily_reminder_time = remTime.value || '20:00';
+    state.settings.last_reminded_date = '';
+    saveState();
+    showToast('Đã đổi giờ nhắc hằng ngày sang ' + state.settings.daily_reminder_time, 'success');
+  };
+  const sndCb = root.querySelector('#s-sound-enabled');
+  if (sndCb) sndCb.onchange = () => {
+    state.settings.sound_enabled = sndCb.checked;
+    saveState();
+    if (sndCb.checked && typeof SoundEngine !== 'undefined') SoundEngine.playExpense();
+    showToast(sndCb.checked ? 'Đã bật âm thanh tương tác.' : 'Đã tắt âm thanh tương tác.', 'info');
+  };
+  const btnReqNotif = root.querySelector('#btn-req-notif');
+  if (btnReqNotif) btnReqNotif.onclick = async () => {
+    if (typeof ReminderService !== 'undefined') {
+      await ReminderService.requestPermission();
+      render();
+    }
+  };
+  const btnTestNotif = root.querySelector('#btn-test-notif');
+  if (btnTestNotif) btnTestNotif.onclick = async () => {
+    if (typeof ReminderService !== 'undefined') {
+      if (ReminderService.getPermissionStatus() !== 'granted') {
+        await ReminderService.requestPermission();
+      }
+      const ok = await ReminderService.fireNotification('Ví Sinh Viên — Thông báo thử 20:00', 'Đừng quên ghi nhanh chi tiêu hôm nay để chia 6 hũ và cho thú cưng ăn +25 XP nhé!');
+      if (typeof SoundEngine !== 'undefined') SoundEngine.playPetFeed();
+      showToast(ok ? 'Đã gửi thông báo thử ra màn hình thiết bị!' : 'Trình duyệt chưa cấp quyền thông báo hệ thống.', ok ? 'success' : 'warning');
+    }
+  };
+  const btnDlIcs = root.querySelector('#btn-dl-ics');
+  if (btnDlIcs) btnDlIcs.onclick = () => {
+    if (typeof ReminderService !== 'undefined') ReminderService.downloadDailyIcsReminder();
   };
 
   root.querySelectorAll('[data-del-cat]').forEach(b => {

@@ -26,7 +26,7 @@ function openTransactionModal(editTx = null, prefill = null) {
     <div class="mb-4 p-2.5 rounded-xl surface-subtle">
       <div class="flex items-center gap-2">
         <i data-lucide="sparkles" class="w-4 h-4 text-indigo-500 shrink-0"></i>
-        <input id="tx-nlp" type="text" placeholder='Gõ nhanh hoặc dán SMS (vd: "trà sữa 35k", "VCB -45,000 cơm trưa")' class="w-full bg-transparent text-xs outline-none placeholder:text-[var(--text-muted)]" />
+        <input id="tx-nlp" type="text" placeholder='Gõ nhanh: "trà sữa - 30000 - nec" hoặc dán SMS ngân hàng' class="w-full bg-transparent text-xs outline-none placeholder:text-[var(--text-muted)]" />
         <button type="button" id="btn-apply-nlp" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-semibold shrink-0 hover:bg-indigo-700">Điền</button>
       </div>
     </div>` : ''}
@@ -298,32 +298,40 @@ function openTransactionModal(editTx = null, prefill = null) {
       jarSel.addEventListener('change', updateNoteJarSuggestion);
     }
 
-    // NLP / SMS parser
+    // NLP / Quick-Log Parser ("trà sữa - 30000 - nec")
     const btnNlp = box.querySelector('#btn-apply-nlp');
     if (btnNlp) {
       btnNlp.onclick = () => {
         const raw = box.querySelector('#tx-nlp').value;
-        const parsed = parseNaturalOrSms(raw);
+        const parsed = typeof parseQuickTransaction === 'function' ? parseQuickTransaction(raw) : parseNaturalOrSms(raw);
         if (!parsed || parsed.amount <= 0) {
-          showToast('Chưa nhận diện được số tiền. Thử gõ ví dụ: "trà sữa 35k"', 'warning');
+          if (typeof SoundEngine !== 'undefined') SoundEngine.playWarning();
+          showToast('Chưa nhận diện được số tiền. Thử gõ: "trà sữa - 30000 - nec"', 'warning');
           return;
         }
         selectedType = parsed.type;
         if (parsed.need_want) selectedNW = parsed.need_want;
         amountInput.value = formatNumber(parsed.amount);
         box.querySelector('#tx-note').value = parsed.note;
+        if (parsed.wallet_id) box.querySelector('#tx-wallet').value = parsed.wallet_id;
         const [dp, tp] = parsed.date.split(' ');
         box.querySelector('#tx-date').value = dp;
         box.querySelector('#tx-time').value = tp;
         refreshTypeUI();
         if (parsed.category_id) catSelect.value = parsed.category_id;
         if (jarSel && selectedType === 'expense') {
-          const sug = SixJarsService.suggestJarFromNote(parsed.note, state.transactions, catSelect.value, state.sixJars.categoryMap);
-          if (sug && sug.jarId) { jarSel.value = sug.jarId; syncFfaWarn(); }
+          if (parsed.jarId) {
+            jarSel.value = parsed.jarId;
+            syncFfaWarn();
+          } else {
+            const sug = SixJarsService.suggestJarFromNote(parsed.note, state.transactions, catSelect.value, state.sixJars.categoryMap);
+            if (sug && sug.jarId) { jarSel.value = sug.jarId; syncFfaWarn(); }
+          }
         }
         refreshNWUI();
         updateWorkTimePreview();
-        showToast('Đã tự động phân tích giao dịch!', 'success');
+        if (typeof SoundEngine !== 'undefined') SoundEngine.playClick();
+        showToast('Đã tự động điền số tiền, ghi chú & hũ!', 'success');
       };
     }
 
@@ -408,6 +416,16 @@ function openTransactionModal(editTx = null, prefill = null) {
           }
         }
       }
+      state.settings.last_wallet_id = payload.wallet_id;
+      let petRes = null;
+      if (!isEdit && (payload.type === 'expense' || payload.type === 'income')) {
+        petRes = typeof rewardPetForTransaction === 'function' ? rewardPetForTransaction(payload.type) : null;
+      }
+      if (typeof SoundEngine !== 'undefined') {
+        if (petRes && petRes.leveledUp) SoundEngine.playLevelUp();
+        else if (payload.type === 'income') SoundEngine.playIncome();
+        else SoundEngine.playExpense();
+      }
       saveState();
       closeModal();
       showToast(isEdit ? 'Đã cập nhật giao dịch.' : 'Đã lưu giao dịch!', 'success');
@@ -479,6 +497,19 @@ function openOnboardingModal() {
             to_wallet_id: null, category_id: null, debt_id: null, need_want: null,
             note: 'Điều chỉnh số dư ban đầu', date: toDateTimeStr(new Date())
           });
+        }
+        // Req 6: Automatically split positive added wallet balance into the 6 JARS
+        if (diff > 0 && typeof SixJarsService !== 'undefined') {
+          try {
+            state.sixJars.allocations.unshift({
+              id: uid('jalloc'),
+              tx_id: null,
+              amount: diff,
+              date: toDateTimeStr(new Date()),
+              note: `Phân bổ từ ví ${state.wallets[0].name}`,
+              splits: SixJarsService.allocateIncome(diff, state.sixJars.jars),
+            });
+          } catch {}
         }
       }
       state.settings.allowance_amount = Math.max(0, evalAmountExpr(box.querySelector('#ob-allow').value));

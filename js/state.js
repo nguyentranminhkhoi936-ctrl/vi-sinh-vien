@@ -68,6 +68,13 @@ function createInitialState() {
       bank_account: '',
       bank_owner: '',
       jars_enabled: true,
+      accent_theme: 'coral',
+      custom_accent: '',
+      sound_enabled: true,
+      daily_reminder_enabled: false,
+      daily_reminder_time: '20:00',
+      last_reminded_date: '',
+      last_wallet_id: 'w_cash',
       last_backup_at: '',
     },
     wallets: JSON.parse(JSON.stringify(DEFAULT_WALLETS)),
@@ -95,6 +102,7 @@ function createInitialState() {
       ],
     },
     sixJars: SixJarsService.createDefaultSixJarsState(),
+    pet: typeof PetService !== 'undefined' ? PetService.createDefaultPetState() : { petId: 'kitsune', nickname: '', xp: 0, level: 1, totalFeeds: 0, lastFedDate: '' },
   };
 }
 
@@ -129,6 +137,7 @@ function loadState() {
         allocations: Array.isArray(parsed.sixJars?.allocations) ? parsed.sixJars.allocations : [],
         transfers: Array.isArray(parsed.sixJars?.transfers) ? parsed.sixJars.transfers : [],
       },
+      pet: { ...base.pet, ...(parsed.pet || {}) },
     };
     return sanitizeImportedState(mergedState);
   } catch (e) {

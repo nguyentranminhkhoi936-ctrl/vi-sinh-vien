@@ -42,26 +42,59 @@ function getNextAllowanceDate(allowanceDay, refDate = new Date()) {
   return candidate;
 }
 
-// 3. Safe-to-Spend Daily Budget (Chế độ Chu cấp)
+// 2B. Compute spendable balance strictly from the 5 non-LTSS jars (excluding Long-Term Savings LTSS)
+function getSpendableBalanceExcludingLTSS(monthKey = getCurrentMonthKey()) {
+  const totalBalance = getTotalBalance();
+  if (typeof SixJarsService === 'undefined' || !state.sixJars) {
+    return { totalBalance, ltssRemaining: 0, spendableBalance: totalBalance, jarSummary: null };
+  }
+  const jarSummary = SixJarsService.computeMonthJarSummary({
+    monthKey,
+    jars: state.sixJars.jars,
+    transactions: state.transactions,
+    allocations: state.sixJars.allocations,
+    transfers: state.sixJars.transfers,
+    categoryMap: state.sixJars.categoryMap,
+  });
+  const ltssItem = jarSummary.jars.find(x => x.jar.id === 'LTSS');
+  const ltssRemaining = ltssItem ? Math.max(0, Math.round(ltssItem.remaining)) : 0;
+  const nonLtssJarSum = jarSummary.jars
+    .filter(x => x.jar.id !== 'LTSS')
+    .reduce((s, x) => s + Math.max(0, Math.round(x.remaining)), 0);
+  // If user has 6-jar allocations, base spendable strictly on 5 non-LTSS jars (totalBalance minus LTSS)
+  const hasJarFunds = jarSummary.jars.some(x => x.available > 0);
+  const spendableBalance = hasJarFunds
+    ? Math.max(0, Math.min(totalBalance, totalBalance - ltssRemaining))
+    : totalBalance;
+  return { totalBalance, ltssRemaining, nonLtssJarSum, spendableBalance, jarSummary };
+}
+
+// 3. Safe-to-Spend Daily Budget (Chế độ Chu cấp — tính từ 5 hũ còn lại ngoài hũ Tiết kiệm LTSS)
 function computeDailyBudget() {
   const today = new Date();
   const todayKey = toDateKey(today);
   const nextDate = getNextAllowanceDate(state.settings.allowance_day, today);
   const daysLeft = Math.max(1, diffDays(nextDate, today));
-  const totalBalance = getTotalBalance();
+  const { totalBalance, ltssRemaining, spendableBalance } = getSpendableBalanceExcludingLTSS();
   const spentToday = state.transactions
-    .filter(tx => tx.type === 'expense' && tx.date.slice(0, 10) === todayKey)
+    .filter(tx => {
+      if (tx.type !== 'expense' || tx.date.slice(0, 10) !== todayKey) return false;
+      const jId = typeof SixJarsService !== 'undefined' ? SixJarsService.resolveExpenseJarId(tx, state.sixJars?.categoryMap) : null;
+      return jId !== 'LTSS';
+    })
     .reduce((s, tx) => s + Math.round(Number(tx.amount) || 0), 0);
   const reserve = Math.max(0, Math.round(Number(state.settings.reserve) || 0));
-  const available = totalBalance + spentToday - reserve;
+  const available = spendableBalance + spentToday - reserve;
   const dailyLimit = Math.max(0, Math.floor(available / daysLeft));
   const remainingToday = dailyLimit - spentToday;
-  const endOfMonthMode = state.settings.allowance_amount > 0 && totalBalance > 0 && (totalBalance / state.settings.allowance_amount) < 0.15;
+  const endOfMonthMode = state.settings.allowance_amount > 0 && spendableBalance > 0 && (spendableBalance / state.settings.allowance_amount) < 0.15;
 
   return {
     nextDate,
     daysLeft,
     totalBalance,
+    ltssRemaining,
+    spendableBalance,
     spentToday,
     reserve,
     dailyLimit,
@@ -70,17 +103,19 @@ function computeDailyBudget() {
   };
 }
 
-// 4. Predict Run-Out Date (avgDaily across up to 14 most recent days with expense data)
+// 4. Predict Run-Out Date (tính từ 5 hũ còn lại ngoài hũ LTSS)
 function computeRunOutDate() {
   const today = new Date();
-  const totalBalance = getTotalBalance();
-  if (totalBalance <= 0) return { hasData: false, status: 'empty', avgDaily: 0 };
+  const { spendableBalance } = getSpendableBalanceExcludingLTSS();
+  if (spendableBalance <= 0) return { hasData: false, status: 'empty', avgDaily: 0 };
 
   const cutoff = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 13);
   const cutoffKey = toDateKey(cutoff);
-  const recentExpenses = state.transactions.filter(
-    tx => tx.type === 'expense' && tx.date.slice(0, 10) >= cutoffKey
-  );
+  const recentExpenses = state.transactions.filter(tx => {
+    if (tx.type !== 'expense' || tx.date.slice(0, 10) < cutoffKey) return false;
+    const jId = typeof SixJarsService !== 'undefined' ? SixJarsService.resolveExpenseJarId(tx, state.sixJars?.categoryMap) : null;
+    return jId !== 'LTSS';
+  });
   if (recentExpenses.length === 0) return { hasData: false, status: 'nodata', avgDaily: 0 };
 
   const distinctDays = new Set(recentExpenses.map(tx => tx.date.slice(0, 10)));
@@ -88,7 +123,7 @@ function computeRunOutDate() {
   const avgDaily = Math.round(totalRecent / Math.max(1, distinctDays.size));
   if (avgDaily <= 0) return { hasData: false, status: 'nodata', avgDaily: 0 };
 
-  const daysUntilEmpty = Math.floor(totalBalance / avgDaily);
+  const daysUntilEmpty = Math.floor(spendableBalance / avgDaily);
   const runOut = new Date(today.getFullYear(), today.getMonth(), today.getDate() + daysUntilEmpty);
   const nextAllowance = getNextAllowanceDate(state.settings.allowance_day, today);
   const isDanger = runOut < nextAllowance;
@@ -286,4 +321,181 @@ function parseNaturalOrSms(rawText) {
     note: text.slice(0, 100),
     date: toDateTimeStr(dt),
   };
+}
+
+
+// 11. Super-Fast Quick-Log Parser ("trà sữa - 30000 - nec", "lương + 2tr - ngân hàng")
+const JAR_TOKEN_ALIASES = {
+  nec: 'NEC', 'thiet yeu': 'NEC', 'thietyeu': 'NEC',
+  ltss: 'LTSS', 'tiet kiem': 'LTSS', 'tietkiem': 'LTSS', 'tk': 'LTSS',
+  edu: 'EDU', 'hoc tap': 'EDU', 'hoctap': 'EDU', 'giao duc': 'EDU', 'giaoduc': 'EDU',
+  play: 'PLAY', 'huong thu': 'PLAY', 'huongthu': 'PLAY', 'choi': 'PLAY',
+  ffa: 'FFA', 'dau tu': 'FFA', 'dautu': 'FFA', 'tu do': 'FFA',
+  give: 'GIVE', 'cho di': 'GIVE', 'chodi': 'GIVE', 'tu thien': 'GIVE',
+};
+
+function parseQuickTransaction(rawText) {
+  const text = String(rawText || '').trim();
+  if (!text) return null;
+
+  // Check explicit income markers: leading "+" or " + " separator or income keywords without "-" separator
+  const hasPlusSep = /(?:^\+|\s\+\s)/.test(text);
+  // Split by "-" or "/" or "|" when used as structured delimiters
+  const parts = text.split(/\s*[-|/;]\s*/).map(s => s.trim()).filter(Boolean);
+
+  let explicitJarId = null;
+  let explicitWalletId = null;
+  let amount = 0;
+  const noteParts = [];
+
+  for (const part of parts) {
+    const normPart = removeDiacritics(part).replace(/^\+/, '').trim();
+    // 1. Check if token is a Jar ID / alias
+    if (!explicitJarId && JAR_TOKEN_ALIASES[normPart]) {
+      explicitJarId = JAR_TOKEN_ALIASES[normPart];
+      continue;
+    }
+    // 2. Check if token is a Wallet name / shortcut
+    if (!explicitWalletId && typeof state !== 'undefined' && Array.isArray(state.wallets)) {
+      const matchedWallet = state.wallets.find(w => {
+        const wn = removeDiacritics(w.name);
+        return wn === normPart || wn.includes(normPart) && normPart.length >= 2 ||
+          (normPart === 'tm' && w.id === 'w_cash') ||
+          (normPart === 'nh' && w.id === 'w_bank') ||
+          ((normPart === 'momo' || normPart === 'zalopay' || normPart === 'ewallet') && w.id === 'w_ewallet');
+      });
+      if (matchedWallet) {
+        explicitWalletId = matchedWallet.id;
+        continue;
+      }
+    }
+    // 3. Check if token is a pure amount/expression (e.g. "30000", "30k", "1.5tr", "30.000đ", "25k+10k")
+    if (amount === 0 && /^[+]?[\d.,\s]+(?:k|tr|trieu|d|đ|vnd)?(?:\s*[+\-*/]\s*[\d.,\s]+(?:k|tr|trieu)?)*$/i.test(part)) {
+      const normAmt = normPart.replace(/\s*(vnd|d)/g, '').replace(/trieu/g, 'tr').trim();
+      const mTr = normAmt.match(/^(\d+(?:[.,]\d+)?)\s*tr$/);
+      if (mTr) {
+        amount = Math.round(parseFloat(mTr[1].replace(',', '.')) * 1000000);
+      } else {
+        amount = evalAmountExpr(normAmt);
+      }
+      if (amount > 0) continue;
+    }
+    noteParts.push(part.replace(/^\+\s*/, ''));
+  }
+
+  // Fallback to natural language parser when user didn't use "-" separators (e.g. "trà sữa 30k nec")
+  const baseParsed = parseNaturalOrSms(text);
+  if (amount <= 0 && baseParsed) {
+    amount = baseParsed.amount;
+  }
+
+  let cleanNote = noteParts.join(' - ').trim();
+  if (!cleanNote && baseParsed) {
+    cleanNote = text
+      .replace(/(nec|ltss|edu|play|ffa|give)/gi, '')
+      .replace(/\d+(?:[.,]\d+)?\s*(k|tr|trieu|vnd|đ|d)/gi, '')
+      .replace(/\d{4,9}/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  if (!explicitJarId) {
+    // Check trailing jar word in free-form input ("trà sữa 30k nec")
+    const words = removeDiacritics(text).split(/\s+/);
+    const lastW = words[words.length - 1];
+    if (JAR_TOKEN_ALIASES[lastW]) {
+      explicitJarId = JAR_TOKEN_ALIASES[lastW];
+      cleanNote = cleanNote.replace(new RegExp('\b' + lastW + '\b', 'i'), '').trim();
+    }
+  }
+
+  const type = hasPlusSep ? 'income' : (baseParsed ? baseParsed.type : 'expense');
+  const category_id = baseParsed ? baseParsed.category_id : (type === 'income' ? 'cat_other_inc' : 'cat_other_exp');
+  let jarId = explicitJarId;
+  if (type === 'expense' && !jarId && typeof SixJarsService !== 'undefined') {
+    const sug = SixJarsService.suggestJarFromNote(cleanNote || text, state.transactions, category_id, state.sixJars?.categoryMap);
+    jarId = sug ? sug.jarId : 'NEC';
+  }
+
+  const need_want = type === 'expense'
+    ? (jarId === 'PLAY' ? 'want' : (jarId === 'NEC' || jarId === 'EDU' ? 'need' : (baseParsed?.need_want || 'need')))
+    : null;
+
+  const defaultWalletId = (state.settings && state.settings.last_wallet_id && state.wallets.some(w => w.id === state.settings.last_wallet_id))
+    ? state.settings.last_wallet_id
+    : (state.wallets[0] ? state.wallets[0].id : 'w_cash');
+
+  return {
+    type,
+    amount,
+    note: cleanNote || (type === 'income' ? 'Thu nhập' : 'Chi tiêu nhanh'),
+    jarId: type === 'expense' ? (jarId || 'NEC') : undefined,
+    wallet_id: explicitWalletId || defaultWalletId,
+    category_id,
+    need_want,
+    date: baseParsed ? baseParsed.date : toDateTimeStr(new Date()),
+  };
+}
+
+function recordQuickTransaction(rawText) {
+  const parsed = parseQuickTransaction(rawText);
+  if (!parsed || parsed.amount <= 0) {
+    if (typeof SoundEngine !== 'undefined') SoundEngine.playWarning();
+    showToast('Chưa nhận diện được số tiền. Thử nhập: trà sữa - 30000 - nec', 'warning');
+    return false;
+  }
+
+  const payload = {
+    id: uid('tx'),
+    type: parsed.type,
+    amount: parsed.amount,
+    wallet_id: parsed.wallet_id,
+    to_wallet_id: null,
+    category_id: parsed.category_id,
+    debt_id: null,
+    is_repayment: false,
+    need_want: parsed.need_want,
+    mood: '',
+    note: parsed.note,
+    date: parsed.date,
+    ...(parsed.type === 'expense' ? { jarId: parsed.jarId } : {}),
+  };
+
+  state.transactions.unshift(payload);
+  state.settings.onboarding_done = true;
+  state.settings.last_wallet_id = payload.wallet_id;
+
+  // Always split income into 6 JARS automatically
+  if (payload.type === 'income' && typeof SixJarsService !== 'undefined') {
+    try {
+      state.sixJars.allocations.unshift({
+        id: uid('jalloc'),
+        tx_id: payload.id,
+        amount: payload.amount,
+        date: payload.date,
+        note: payload.note || 'Tự động chia 6 chiếc lọ',
+        splits: SixJarsService.allocateIncome(payload.amount, state.sixJars.jars),
+      });
+    } catch {}
+  }
+
+  // Feed Pet + Play SFX
+  const petRes = typeof rewardPetForTransaction === 'function' ? rewardPetForTransaction(payload.type) : null;
+  if (typeof SoundEngine !== 'undefined') {
+    if (petRes && petRes.leveledUp) SoundEngine.playLevelUp();
+    else if (payload.type === 'income') SoundEngine.playIncome();
+    else SoundEngine.playQuickLog();
+  }
+
+  saveState();
+  const jarObj = payload.jarId ? state.sixJars.jars.find(j => j.id === payload.jarId) : null;
+  const msg = payload.type === 'income'
+    ? `Đã ghi thu +${formatMoney(payload.amount, true)} & tự chia vào 6 hũ!`
+    : `Đã ghi ${formatMoney(payload.amount, true)} "${payload.note}" → ${jarObj ? jarObj.name : '6 lọ'}!`;
+  showToast(msg, 'success');
+
+  if (payload.type === 'expense') {
+    checkBudgetAlerts(payload.category_id, payload.date);
+  }
+  render();
+  return true;
 }

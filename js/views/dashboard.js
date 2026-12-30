@@ -13,6 +13,31 @@ function renderDashboard(root) {
   const dailyBarColor = db.remainingToday < 0 ? 'bg-rose-500' : (dailyPct >= 80 ? 'bg-amber-500' : 'bg-indigo-500');
 
   const isZeroState = state.transactions.length === 0 && db.totalBalance === 0;
+  const jarSummary = SixJarsService.computeMonthJarSummary({
+    monthKey: mKey,
+    jars: state.sixJars.jars,
+    transactions: state.transactions,
+    allocations: state.sixJars.allocations,
+    transfers: state.sixJars.transfers,
+    categoryMap: state.sixJars.categoryMap,
+  });
+  const totalJarPos = jarSummary.jars.reduce((s, x) => s + Math.max(0, x.remaining), 0);
+  const shortJarLabels = {
+    NEC: 'THIẾT YẾU',
+    PLAY: 'HƯỞNG THỤ',
+    FFA: 'ĐẦU TƯ',
+    EDU: 'HỌC TẬP',
+    LTSS: 'TIẾT KIỆM',
+    GIVE: 'CHO ĐI',
+  };
+  const displayOrder = ['NEC', 'PLAY', 'FFA', 'EDU', 'LTSS', 'GIVE'];
+  const orderedJars = displayOrder.map(id => jarSummary.jars.find(x => x.jar.id === id)).filter(Boolean);
+
+  if (!state.pet && typeof PetService !== 'undefined') state.pet = PetService.createDefaultPetState();
+  const petDef = typeof PetService !== 'undefined' ? PetService.getPetDef(state.pet.petId) : null;
+  const petStage = typeof PetService !== 'undefined' ? PetService.getEvolutionStage(state.pet.petId, state.pet.level) : null;
+  const petNextXp = typeof PetService !== 'undefined' ? PetService.xpForNextLevel(state.pet.level) : 100;
+  const petXpPct = Math.min(100, Math.round(((state.pet?.xp || 0) / petNextXp) * 100));
   const recentTx = [...state.transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   const waitingItems = state.wishlist.filter(w => w.status === 'waiting');
 
@@ -66,6 +91,28 @@ function renderDashboard(root) {
         </div>`;
     })()}
 
+    <!-- Super-Fast 1-Line Quick-Log Bar (Req 7) -->
+    <div class="surface-card p-3.5 sm:p-4 mb-5">
+      <form id="quick-log-form" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+        <div class="flex-1 flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl surface-subtle">
+          <i data-lucide="zap" class="w-4 h-4 text-[var(--accent)] shrink-0"></i>
+          <input id="quick-log-input" type="text" autocomplete="off"
+            placeholder='Ghi siêu nhanh: trà sữa - 30000 - nec (hoặc: lương + 2tr)'
+            class="w-full !bg-transparent !shadow-none !border-0 text-xs sm:text-sm outline-none placeholder:text-[var(--text-muted)]" />
+        </div>
+        <button type="submit" class="px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold bg-indigo-600 text-white shrink-0 flex items-center justify-center gap-1.5">
+          <i data-lucide="send" class="w-3.5 h-3.5"></i><span>Ghi ngay</span>
+        </button>
+      </form>
+      <div id="quick-log-preview" class="hidden mt-2 px-3 py-1.5 rounded-xl surface-subtle text-[11px] flex flex-wrap items-center justify-between gap-2"></div>
+      <div class="flex flex-wrap items-center gap-1.5 mt-2.5">
+        <span class="text-[10px] font-medium text-[var(--text-muted)] mr-1">Chèn nhanh hũ:</span>
+        ${orderedJars.map(item => `
+          <button type="button" data-qjar="${item.jar.id.toLowerCase()}" class="px-2 py-0.5 rounded-full text-[10px] font-bold surface-subtle hover:text-[var(--accent)] transition">${item.jar.id}</button>
+        `).join('')}
+      </div>
+    </div>
+
     <!-- Hero Safe-to-Spend + Summary Grid -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
       <!-- Safe to Spend Hero Card -->
@@ -82,7 +129,11 @@ function renderDashboard(root) {
             <div class="mt-1.5 text-xs text-[var(--text-secondary)] tnum">
               Hạn mức hôm nay: <strong class="text-[var(--text-primary)]">${formatMoney(db.dailyLimit)}</strong>
               · Đã chi hôm nay: <strong class="text-rose-600 dark:text-rose-400">${formatMoney(db.spentToday)}</strong>
-              ${db.reserve > 0 ? `· Dự phòng giữ lại: <strong>${formatMoney(db.reserve)}</strong>` : ''}
+              ${db.reserve > 0 ? `· Dự phòng: <strong>${formatMoney(db.reserve)}</strong>` : ''}
+            </div>
+            <div class="mt-1 text-[11px] text-[var(--text-muted)] tnum">
+              Tính từ 5 hũ chi tiêu: <strong class="text-[var(--text-primary)]">${formatMoney(db.spendableBalance)}</strong>
+              ${db.ltssRemaining > 0 ? ` · Đã tách riêng Tiết kiệm (LTSS): <strong class="text-sky-600 dark:text-sky-400">${formatMoney(db.ltssRemaining)}</strong>` : ''}
             </div>
           </div>
           <div class="text-right shrink-0 hidden sm:block">
@@ -152,6 +203,81 @@ function renderDashboard(root) {
         `).join('')}
       </div>
     ` : ''}
+
+    <!-- 6 Hũ Của Tôi (High-Clarity Grid matching Reference) + Companion Pet -->
+    <div class="mb-6">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2">
+          <span class="w-7 h-7 rounded-xl surface-subtle flex items-center justify-center text-[var(--accent)]"><i data-lucide="layers" class="w-4 h-4"></i></span>
+          <h2 class="text-sm sm:text-base font-extrabold tracking-tight uppercase">Hũ của tôi (6 JARS)</h2>
+        </div>
+        <button id="btn-dash-go-jars" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1">
+          <span>Chi tiết & Chia hũ</span><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-5">
+        ${orderedJars.map(item => {
+          const j = item.jar;
+          const sharePct = totalJarPos > 0 ? Math.round((Math.max(0, item.remaining) / totalJarPos) * 100) : j.percent;
+          const remainPct = item.available > 0 ? Math.max(0, Math.min(100, Math.round((Math.max(0, item.remaining) / item.available) * 100))) : 0;
+          return `
+            <div data-dash-jar="${j.id}" class="jar-tile-v2 surface-card p-4 sm:p-5 cursor-pointer flex flex-col justify-between">
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <span class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0" style="background:${j.color}20; color:${j.color}; border: 1px solid ${j.color}38;">
+                  <i data-lucide="${j.icon || 'layers'}" class="w-5 h-5"></i>
+                </span>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold tnum" style="background:${j.color}1F; color:${j.color};">${sharePct}%</span>
+              </div>
+              <div>
+                <div class="text-[11px] font-bold tracking-wider uppercase text-[var(--text-secondary)]">${shortJarLabels[j.id] || j.name}</div>
+                <div class="text-lg sm:text-2xl font-extrabold tracking-tight tnum mt-1 ${item.remaining < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-[var(--text-primary)]'}">
+                  ${formatMoney(item.remaining)}
+                </div>
+              </div>
+              <div class="mt-3">
+                <div class="h-1.5 w-full rounded-full overflow-hidden">
+                  <div class="progress-fill h-full rounded-full" style="width:${remainPct > 0 ? Math.max(6, remainPct) : 0}%; background:${j.color};"></div>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+
+      ${petDef && petStage ? `
+        <!-- Companion Pet Strip -->
+        <div class="surface-card p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div class="flex items-center gap-3.5 w-full sm:w-auto">
+            <button type="button" id="btn-pet-pat" class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl surface-subtle flex items-center justify-center shrink-0 cursor-pointer" style="box-shadow: 0 0 20px ${petDef.glow};" title="Chạm để vuốt ve thú cưng">
+              ${PetService.renderPetSvg(petDef.id, petStage.stage, 68)}
+            </button>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-sm font-extrabold truncate">${escapeHtml(state.pet.nickname || petStage.title)}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-600 text-white tnum">Lv.${state.pet.level}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold surface-subtle text-[var(--text-secondary)]">Bậc ${petStage.stage}/4</span>
+              </div>
+              <div class="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">${escapeHtml(petStage.desc)}</div>
+              <div class="mt-2 max-w-xs">
+                <div class="flex justify-between text-[10px] text-[var(--text-muted)] mb-1 tnum">
+                  <span>XP nuôi thú</span>
+                  <span>${state.pet.xp}/${petNextXp} XP</span>
+                </div>
+                <div class="h-1.5 w-full rounded-full overflow-hidden">
+                  <div class="progress-fill h-full rounded-full bg-indigo-500" style="width:${petXpPct}%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+            <button type="button" id="btn-open-pet-studio" class="px-4 py-2 rounded-full text-xs font-semibold surface-subtle flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[var(--accent)]"></i><span>6 Thú cưng & Tiến hóa</span>
+            </button>
+          </div>
+        </div>
+      ` : ''}
+    </div>
 
     <!-- Lower Two-Column Area -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -251,6 +377,77 @@ function renderDashboard(root) {
   bindClick('btn-go-all-tx', () => navigate('transactions'));
   bindClick('btn-go-wallets', () => navigate('wallets'));
   bindClick('btn-go-habits', () => navigate('habits'));
+
+  // Bind Quick-Log Bar (Req 7)
+  const qInput = root.querySelector('#quick-log-input');
+  const qPrev = root.querySelector('#quick-log-preview');
+  const qForm = root.querySelector('#quick-log-form');
+  if (qInput && qPrev) {
+    const updateQPreview = () => {
+      const val = qInput.value.trim();
+      if (!val) { qPrev.classList.add('hidden'); return; }
+      const p = parseQuickTransaction(val);
+      if (!p || p.amount <= 0) {
+        qPrev.classList.remove('hidden');
+        qPrev.innerHTML = `<span class="text-[var(--text-muted)]">Gợi ý cú pháp: <strong>trà sữa - 30000 - nec</strong> hoặc <strong>cơm trưa - 35k - nec</strong></span>`;
+        return;
+      }
+      const wObj = state.wallets.find(w => w.id === p.wallet_id);
+      const jObj = p.jarId ? state.sixJars.jars.find(j => j.id === p.jarId) : null;
+      qPrev.classList.remove('hidden');
+      qPrev.innerHTML = `
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="px-2 py-0.5 rounded-full font-bold ${p.type === 'income' ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'}">${p.type === 'income' ? 'THU +' : 'CHI '}${formatMoney(p.amount, true)}</span>
+          <span class="font-semibold text-[var(--text-primary)]">"${escapeHtml(p.note)}"</span>
+          ${p.type === 'expense' && jObj ? `<span class="px-2 py-0.5 rounded-full font-semibold" style="background:${jObj.color}20; color:${jObj.color};">${escapeHtml(jObj.name)}</span>` : '<span class="px-2 py-0.5 rounded-full font-semibold bg-emerald-500/15 text-emerald-600">Tự chia 6 hũ</span>'}
+          <span class="text-[var(--text-muted)]">· ${escapeHtml(wObj ? wObj.name : '')}</span>
+        </div>
+        <span class="text-[10px] text-[var(--text-muted)]">Nhấn Enter để lưu</span>
+      `;
+    };
+    qInput.addEventListener('input', updateQPreview);
+    root.querySelectorAll('[data-qjar]').forEach(btn => {
+      btn.onclick = () => {
+        if (typeof SoundEngine !== 'undefined') SoundEngine.playClick();
+        const code = btn.dataset.qjar;
+        const cur = qInput.value.trim();
+        qInput.value = cur ? `${cur.replace(/\s*-\s*(nec|ltss|edu|play|ffa|give)$/i, '')} - ${code}` : ` - 30000 - ${code}`;
+        qInput.focus();
+        updateQPreview();
+      };
+    });
+  }
+  if (qForm && qInput) {
+    qForm.onsubmit = (e) => {
+      e.preventDefault();
+      if (recordQuickTransaction(qInput.value)) {
+        qInput.value = '';
+      }
+    };
+  }
+
+  // Bind 6-Jar Dashboard Tiles
+  bindClick('btn-dash-go-jars', () => { if (typeof SoundEngine !== 'undefined') SoundEngine.playClick(); navigate('jars'); });
+  root.querySelectorAll('[data-dash-jar]').forEach(tile => {
+    tile.onclick = () => {
+      if (typeof SoundEngine !== 'undefined') SoundEngine.playClick();
+      jarsFilterId = tile.dataset.dashJar;
+      navigate('jars');
+    };
+  });
+
+  // Bind Pet Interactions
+  bindClick('btn-open-pet-studio', () => { if (typeof SoundEngine !== 'undefined') SoundEngine.playClick(); openPetStudioModal(); });
+  bindClick('btn-pet-pat', () => {
+    if (typeof SoundEngine !== 'undefined') SoundEngine.playPetFeed();
+    const lines = [
+      'Ghi chi tiêu hôm nay để cho mình ăn thêm XP nha!',
+      'Nhớ giữ nguyên hũ Tiết kiệm (LTSS) đừng tiêu lẹm nhé!',
+      'Bạn đang kiểm soát 6 chiếc lọ rất tốt đó!',
+      'Mỗi khoản ghi nhanh +25 XP giúp mình tiến hóa siêu nhanh!',
+    ];
+    showToast(lines[Math.floor(Math.random() * lines.length)], 'info');
+  });
 
   bindTransactionRowClicks(root);
 }

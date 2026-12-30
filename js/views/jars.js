@@ -101,20 +101,19 @@ function renderJars(root) {
                 <span class="text-xs font-bold tnum shrink-0 ${item.status === 'over' ? 'text-rose-600 dark:text-rose-400' : item.status === 'warning' ? 'text-amber-600 dark:text-amber-400' : 'text-[var(--text-muted)]'}">${item.usedPct}%</span>
               </div>
 
-              <p class="text-[11px] text-[var(--text-muted)] line-clamp-2 mb-3">${escapeHtml(j.description || '')}</p>
+              <div class="mb-2.5">
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Số dư còn lại trong hũ</div>
+                <div class="text-2xl font-extrabold tracking-tight tnum mt-0.5 ${item.remaining < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-[var(--text-primary)]'}">${formatMoney(item.remaining)}</div>
+              </div>
 
-              <div class="grid grid-cols-3 gap-2 text-[11px] tnum mb-3">
+              <div class="grid grid-cols-2 gap-2 text-[11px] tnum mb-3 p-2.5 rounded-xl surface-subtle">
                 <div>
-                  <div class="text-[var(--text-muted)]">Khả dụng</div>
-                  <div class="font-semibold">${formatShort(item.available)}</div>
-                </div>
-                <div>
-                  <div class="text-[var(--text-muted)]">Đã chi</div>
-                  <div class="font-semibold text-rose-600 dark:text-rose-400">${formatShort(item.spent)}</div>
+                  <div class="text-[10px] text-[var(--text-muted)]">Khả dụng</div>
+                  <div class="font-bold">${formatMoney(item.available)}</div>
                 </div>
                 <div class="text-right">
-                  <div class="text-[var(--text-muted)]">Còn lại</div>
-                  <div class="font-bold ${item.remaining < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}">${formatShort(item.remaining)}</div>
+                  <div class="text-[10px] text-[var(--text-muted)]">Đã chi</div>
+                  <div class="font-bold text-rose-600 dark:text-rose-400">${formatMoney(item.spent)}</div>
                 </div>
               </div>
             </div>

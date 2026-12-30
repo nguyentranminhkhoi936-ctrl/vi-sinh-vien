@@ -174,13 +174,28 @@ function renderWallets(root) {
           const target = Math.max(0, evalAmountExpr(box.querySelector('#adj-val').value));
           const diff = target - cur;
           if (diff !== 0) {
+            const adjTxId = uid('tx');
+            const nowStr = toDateTimeStr(new Date());
             state.transactions.unshift({
-              id: uid('tx'), type: 'adjust', amount: diff, wallet_id: w.id,
+              id: adjTxId, type: 'adjust', amount: diff, wallet_id: w.id,
               to_wallet_id: null, category_id: null, debt_id: null, need_want: null,
-              note: `Điều chỉnh số dư ví ${w.name}`, date: toDateTimeStr(new Date())
+              note: `Điều chỉnh số dư ví ${w.name}`, date: nowStr
             });
+            if (diff > 0 && !w.exclude_from_total && typeof SixJarsService !== 'undefined') {
+              try {
+                state.sixJars.allocations.unshift({
+                  id: uid('jalloc'),
+                  tx_id: adjTxId,
+                  amount: diff,
+                  date: nowStr,
+                  note: `Tự chia từ điều chỉnh ví ${w.name}`,
+                  splits: SixJarsService.allocateIncome(diff, state.sixJars.jars),
+                });
+              } catch {}
+            }
+            if (typeof SoundEngine !== 'undefined') SoundEngine.playIncome();
             saveState();
-            showToast(`Đã điều chỉnh số dư (${diff > 0 ? '+' : ''}${formatMoney(diff, true)}).`, 'success');
+            showToast(`Đã điều chỉnh số dư (${diff > 0 ? '+' : ''}${formatMoney(diff, true)})${diff > 0 && !w.exclude_from_total ? ' & chia vào 6 hũ!' : '.'}`, 'success');
           }
           closeModal();
           render();
@@ -262,17 +277,32 @@ function openAddWalletModal() {
       e.preventDefault();
       const name = box.querySelector('#w-name').value.trim();
       if (!name) return;
+      const initBal = Math.max(0, evalAmountExpr(box.querySelector('#w-bal').value));
+      const excl = box.querySelector('#w-excl').checked;
       state.wallets.push({
         id: uid('w'),
         name,
         icon: 'wallet',
         color: selColor,
-        initial_balance: Math.max(0, evalAmountExpr(box.querySelector('#w-bal').value)),
-        exclude_from_total: box.querySelector('#w-excl').checked,
+        initial_balance: initBal,
+        exclude_from_total: excl,
       });
+      if (initBal > 0 && !excl && typeof SixJarsService !== 'undefined') {
+        try {
+          state.sixJars.allocations.unshift({
+            id: uid('jalloc'),
+            tx_id: null,
+            amount: initBal,
+            date: toDateTimeStr(new Date()),
+            note: `Số dư ban đầu ví ${name}`,
+            splits: SixJarsService.allocateIncome(initBal, state.sixJars.jars),
+          });
+        } catch {}
+      }
+      if (typeof SoundEngine !== 'undefined') SoundEngine.playIncome();
       saveState();
       closeModal();
-      showToast(`Đã tạo ví "${name}".`, 'success');
+      showToast(`Đã tạo ví "${name}"${initBal > 0 && !excl ? ' & tự chia vào 6 hũ!' : '.'}`, 'success');
       render();
     };
   });
